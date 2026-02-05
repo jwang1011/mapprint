@@ -159,6 +159,50 @@ export default class MapHelper implements IPrintableMap {
     return [markers, updated_at];
   }
 
+  /**
+   * Parse vector tile metadata (tilejson) and extract layer information
+   * Vector tiles are pre-generated and stored at /data/${map_id}/${source.id}/zxy/
+   * This method extracts metadata from the tilejson.json file
+   * @param tilejsonData The tilejson metadata object
+   * @param layer_setting Layer settings for styling
+   * @returns Tuple of [markers array, updated_at string]
+   */
+  parseVectorTileMetadata(tilejsonData: any, layer_setting: any): [Array<any>, string] {
+    let markers: Array<any> = [];
+    let updated_at = "";
+
+    if (tilejsonData.vector_layers && Array.isArray(tilejsonData.vector_layers)) {
+      tilejsonData.vector_layers.forEach((vectorLayer: any) => {
+        const layerId = vectorLayer.id || "unknown";
+        const category = layerId;
+
+        if (vectorLayer.fields) {
+          const feature = {
+            type: "Feature",
+            geometry: {
+              type: "Point",
+              coordinates: tilejsonData.center ? [tilejsonData.center[0], tilejsonData.center[1]] : [0, 0]
+            },
+            properties: {
+              name: layerId,
+              description: vectorLayer.description || "",
+              ...vectorLayer.fields
+            }
+          };
+          markers.push({ feature, category });
+        }
+      });
+    }
+
+    if (tilejsonData.updated) {
+      updated_at = `(${tilejsonData.updated})`;
+    } else if (tilejsonData.created) {
+      updated_at = `(${tilejsonData.created})`;
+    }
+
+    return [markers, updated_at];
+  }
+
   loadKMLData(data: Document, layer_setting:any, updated_search_key?:UpdatedSearchKey): [any, string] {
     let that = this;
     let folders: HTMLCollectionOf<Element> = data.getElementsByTagName('Folder');

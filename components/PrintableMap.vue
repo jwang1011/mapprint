@@ -241,13 +241,46 @@ export default {
         }
         self.checkedArea = area;
         self.updated_at = getNowYMD(new Date());
-        const data = await ky.get(source.url).text();
-        const [markers, updated_at] = helper.parse(
-          source.type,
-          data,
-          self.mapConfig.layer_settings,
-          source.updated_search_key
-        );
+
+        let markers = [];
+        let updated_at = "";
+
+        if (source.type === "vector" || source.type === "tilejson") {
+          const tilejsonUrl = source.tilejson_url || `/data/${self.mapConfig.map_id}/${source.id}/zxy/tilejson.json`;
+          try {
+            const tilejsonData = await ky.get(tilejsonUrl).json();
+            const tilesUrl = tilejsonData.tiles ? tilejsonData.tiles[0] : tilejsonData.tile ? tilejsonData.tile[0] : null;
+            if (tilesUrl) {
+              const parsed = helper.parseVectorTileMetadata(tilejsonData, self.mapConfig.layer_settings);
+              markers = parsed[0];
+              updated_at = parsed[1];
+            }
+          } catch (e) {
+            console.warn(`Failed to load vector tiles for source ${source.id}, falling back to URL if available:`, e);
+            if (source.url) {
+              const data = await ky.get(source.url).text();
+              const parsed = helper.parse(
+                source.fallback_type || "kml",
+                data,
+                self.mapConfig.layer_settings,
+                source.updated_search_key
+              );
+              markers = parsed[0];
+              updated_at = parsed[1];
+            }
+          }
+        } else {
+          const data = await ky.get(source.url).text();
+          const parsed = helper.parse(
+            source.type,
+            data,
+            self.mapConfig.layer_settings,
+            source.updated_search_key
+          );
+          markers = parsed[0];
+          updated_at = parsed[1];
+        }
+
         // eslint-disable-next-line array-callback-return
         markers.map((marker) => {
           categories[marker.category] = true;
